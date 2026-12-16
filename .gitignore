@@ -1,0 +1,13 @@
+# Secrets: ignore every env file, then re-allow the placeholder examples
+.env
+.env.*
+!.env.example
+
+# macOS folder metadata
+.DS_Store
+
+# Local AI / editor tooling (no leading slash = match at any depth, e.g. api/.claude/)
+.claude/
+.windsurf/
+.agents/
+skills-lock.json
