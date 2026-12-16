@@ -11,3 +11,29 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+// A company that uses ServiceFlow (e.g. an AC repair business). Top of the tenant tree.
+model Organization {
+  id        String     @id @default(uuid()) @db.Uuid
+  name      String
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  customers Customer[]
+}
+
+// A person or business that asks an organization for service. Tenant-owned: always belongs to one organization.
+model Customer {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  name           String
+  phone          String
+  email          String?
+  address        String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  // Unique per organization, not globally: the same person can be a customer of two companies.
+  @@unique([organizationId, phone])
+  @@unique([organizationId, email])
+}
