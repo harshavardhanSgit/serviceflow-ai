@@ -3,12 +3,10 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma/client';
+import { DEMO_ORG_ID } from '../src/common/demo-org';
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
-
-// Fixed id, so every run targets the same row.
-const DEMO_ORG_ID = '00000000-0000-0000-0000-000000000001';
 
 async function main() {
   const org = await prisma.organization.upsert({

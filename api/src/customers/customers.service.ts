@@ -2,10 +2,7 @@ import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCustomerDto } from './dto/create-customer.dto';
-
-// TEMPORARY: the one demo organization created by prisma/seed.ts.
-// Replaced by the logged-in user's organization once auth exists.
-const DEMO_ORG_ID = '00000000-0000-0000-0000-000000000001';
+import { DEMO_ORG_ID } from '../common/demo-org';
 
 @Injectable()
 export class CustomersService {
