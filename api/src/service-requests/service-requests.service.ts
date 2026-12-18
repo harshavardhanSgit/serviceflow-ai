@@ -1,7 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DEMO_ORG_ID } from '../common/demo-org';
+import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateServiceRequestDto } from './dto/create-service-request.dto';
+import { ListServiceRequestsQueryDto } from './dto/list-service-requests.query.dto';
 
 @Injectable()
 export class ServiceRequestsService {
@@ -25,5 +27,32 @@ export class ServiceRequestsService {
         organizationId: DEMO_ORG_ID,
       },
     });
+  }
+
+  async findAll(query: ListServiceRequestsQueryDto) {
+    const { status, page, limit } = query;
+
+    // 1. One filter for both questions, so the total can never count another company's jobs.
+    //    If status is undefined, Prisma ignores it: no status filter.
+    const where: Prisma.ServiceRequestWhereInput = {
+      organizationId: DEMO_ORG_ID,
+      status,
+    };
+
+    // 2. Both questions in one transaction, so the page and the total come from the same moment.
+    const [data, total] = await this.prisma.$transaction([
+      this.prisma.serviceRequest.findMany({
+        where,
+        include: { customer: { select: { name: true, email:true, phone: true } } },
+        // Newest first; id breaks ties so no job appears on two pages (or none).
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.serviceRequest.count({ where }),
+    ]);
+
+    // 3. The page of jobs, plus what the screen needs to draw "page 2 of 5".
+    return { data, page, limit, total };
   }
 }
