@@ -13,6 +13,8 @@ async function bootstrap() {
       transform: true, // hand the controller the converted DTO (numbers, defaults), not the raw input
     }),
   );
+  // CORS: let our React page (5173) read the API's answers.
+  app.enableCors({ origin: 'http://localhost:5173' });
   await app.listen(process.env.PORT ?? 3001);
 }
 bootstrap();
