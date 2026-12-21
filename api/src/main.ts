@@ -5,6 +5,10 @@ import { AppModule } from './app.module';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  const corsOrigin = process.env.CORS_ORIGIN;
+  if (!corsOrigin) {
+    throw new Error('CORS_ORIGIN is missing. Add it to api/.env (see api/.env.example)');
+  }
   // Check every request body and query against its DTO before the controller runs.
   app.useGlobalPipes(
     new ValidationPipe({
@@ -13,8 +17,7 @@ async function bootstrap() {
       transform: true, // hand the controller the converted DTO (numbers, defaults), not the raw input
     }),
   );
-  // CORS: let our React page (5173) read the API's answers.
-  app.enableCors({ origin: 'http://localhost:5173' });
+  app.enableCors({ origin: corsOrigin });
   await app.listen(process.env.PORT ?? 3001);
 }
 bootstrap();
