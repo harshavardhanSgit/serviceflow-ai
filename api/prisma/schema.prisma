@@ -21,6 +21,7 @@ model Organization {
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
   customers       Customer[]
+  engineers       Engineer[]
   serviceRequests ServiceRequest[]
 }
 
@@ -42,6 +43,25 @@ model Customer {
   @@unique([organizationId, email])
 }
 
+// A field technician who does the jobs. Tenant-owned. Never deleted: set isActive = false when they leave,
+// so their old completed jobs still show who did the work.
+model Engineer {
+  id              String           @id @default(uuid()) @db.Uuid
+  organizationId  String           @db.Uuid
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  name            String
+  phone           String
+  email           String?
+  isActive        Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  serviceRequests ServiceRequest[]
+
+  // Same rule as Customer: unique inside one organization.
+  @@unique([organizationId, phone])
+  @@unique([organizationId, email])
+}
+
 enum ServiceRequestStatus {
   PENDING
   IN_PROGRESS
@@ -51,16 +71,20 @@ enum ServiceRequestStatus {
 }
 
 model ServiceRequest {
-  id             String               @id @default(uuid()) @db.Uuid
-  organizationId String               @db.Uuid
-  organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  customerId     String               @db.Uuid
-  customer       Customer             @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  description    String
-  status         ServiceRequestStatus @default(PENDING)
-  createdAt      DateTime             @default(now())
-  updatedAt      DateTime             @updatedAt
+  id                 String               @id @default(uuid()) @db.Uuid
+  organizationId     String               @db.Uuid
+  organization       Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  customerId         String               @db.Uuid
+  customer           Customer             @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  description        String
+  status             ServiceRequestStatus @default(PENDING)
+  // The CURRENT engineer. Empty until assigned. One column = only one engineer at a time.
+  assignedEngineerId String?              @db.Uuid
+  assignedEngineer   Engineer?            @relation(fields: [assignedEngineerId], references: [id], onDelete: Restrict)
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
 
   @@index([organizationId, status])
   @@index([customerId])
+  @@index([assignedEngineerId]) // fast "show this engineer's jobs"
 }
