@@ -11,4 +11,3 @@ export class CreateServiceRequestDto {
   @MaxLength(1000)
   description!: string;
 }
-    

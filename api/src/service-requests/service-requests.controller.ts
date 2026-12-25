@@ -6,7 +6,9 @@ import { ServiceRequestsService } from './service-requests.service';
 // Every route in this class starts with /service-requests.
 @Controller('service-requests')
 export class ServiceRequestsController {
-  constructor(private readonly serviceRequestsService: ServiceRequestsService) {}
+  constructor(
+    private readonly serviceRequestsService: ServiceRequestsService,
+  ) {}
 
   @Post()
   create(@Body() dto: CreateServiceRequestDto) {

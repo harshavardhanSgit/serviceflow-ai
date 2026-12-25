@@ -43,7 +43,9 @@ export class ServiceRequestsService {
     const [data, total] = await this.prisma.$transaction([
       this.prisma.serviceRequest.findMany({
         where,
-        include: { customer: { select: { name: true, email:true, phone: true } } },
+        include: {
+          customer: { select: { name: true, email: true, phone: true } },
+        },
         // Newest first; id breaks ties so no job appears on two pages (or none).
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
