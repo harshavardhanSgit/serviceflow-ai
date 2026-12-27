@@ -16,13 +16,14 @@ datasource db {
 
 // A company that uses ServiceFlow (e.g. an AC repair business). Top of the tenant tree.
 model Organization {
-  id              String           @id @default(uuid()) @db.Uuid
-  name            String
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-  customers       Customer[]
-  engineers       Engineer[]
-  serviceRequests ServiceRequest[]
+  id                    String                  @id @default(uuid()) @db.Uuid
+  name                  String
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  customers             Customer[]
+  engineers             Engineer[]
+  serviceRequests       ServiceRequest[]
+  serviceRequestHistory ServiceRequestHistory[]
 }
 
 // A person or business that asks an organization for service. Tenant-owned: always belongs to one organization.
@@ -46,16 +47,18 @@ model Customer {
 // A field technician who does the jobs. Tenant-owned. Never deleted: set isActive = false when they leave,
 // so their old completed jobs still show who did the work.
 model Engineer {
-  id              String           @id @default(uuid()) @db.Uuid
-  organizationId  String           @db.Uuid
-  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  name            String
-  phone           String
-  email           String?
-  isActive        Boolean          @default(true)
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-  serviceRequests ServiceRequest[]
+  id                   String                  @id @default(uuid()) @db.Uuid
+  organizationId       String                  @db.Uuid
+  organization         Organization            @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  name                 String
+  phone                String
+  email                String?
+  isActive             Boolean                 @default(true)
+  createdAt            DateTime                @default(now())
+  updatedAt            DateTime                @updatedAt
+  serviceRequests      ServiceRequest[]
+  historyAsOldEngineer ServiceRequestHistory[] @relation("HistoryOldEngineer")
+  historyAsNewEngineer ServiceRequestHistory[] @relation("HistoryNewEngineer")
 
   // Same rule as Customer: unique inside one organization.
   @@unique([organizationId, phone])
@@ -64,6 +67,7 @@ model Engineer {
 
 enum ServiceRequestStatus {
   PENDING
+  ASSIGNED
   IN_PROGRESS
   ON_HOLD
   COMPLETED
@@ -71,20 +75,42 @@ enum ServiceRequestStatus {
 }
 
 model ServiceRequest {
-  id                 String               @id @default(uuid()) @db.Uuid
-  organizationId     String               @db.Uuid
-  organization       Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  customerId         String               @db.Uuid
-  customer           Customer             @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  id                 String                  @id @default(uuid()) @db.Uuid
+  organizationId     String                  @db.Uuid
+  organization       Organization            @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  customerId         String                  @db.Uuid
+  customer           Customer                @relation(fields: [customerId], references: [id], onDelete: Restrict)
   description        String
-  status             ServiceRequestStatus @default(PENDING)
+  status             ServiceRequestStatus    @default(PENDING)
   // The CURRENT engineer. Empty until assigned. One column = only one engineer at a time.
-  assignedEngineerId String?              @db.Uuid
-  assignedEngineer   Engineer?            @relation(fields: [assignedEngineerId], references: [id], onDelete: Restrict)
-  createdAt          DateTime             @default(now())
-  updatedAt          DateTime             @updatedAt
+  // DB rule (CHECK constraint "ServiceRequest_status_engineer_check", in migration add_assigned_status_and_history):
+  // PENDING = no engineer; ASSIGNED/IN_PROGRESS/ON_HOLD/COMPLETED = must have one; CANCELLED = either.
+  assignedEngineerId String?                 @db.Uuid
+  assignedEngineer   Engineer?               @relation(fields: [assignedEngineerId], references: [id], onDelete: Restrict)
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+  history            ServiceRequestHistory[] // every change to this job, oldest first when sorted by createdAt
 
   @@index([organizationId, status])
   @@index([customerId])
   @@index([assignedEngineerId]) // fast "show this engineer's jobs"
+}
+
+// One row per change to a job's status or engineer, starting with its creation.
+// Append-only: rows are only ever added, never edited, so there is no updatedAt.
+model ServiceRequestHistory {
+  id               String                @id @default(uuid()) @db.Uuid
+  organizationId   String                @db.Uuid
+  organization     Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  serviceRequestId String                @db.Uuid
+  serviceRequest   ServiceRequest        @relation(fields: [serviceRequestId], references: [id], onDelete: Restrict)
+  oldStatus        ServiceRequestStatus? // empty on the creation row
+  newStatus        ServiceRequestStatus
+  oldEngineerId    String?               @db.Uuid // empty = no engineer before
+  oldEngineer      Engineer?             @relation("HistoryOldEngineer", fields: [oldEngineerId], references: [id], onDelete: Restrict)
+  newEngineerId    String?               @db.Uuid // empty = no engineer after
+  newEngineer      Engineer?             @relation("HistoryNewEngineer", fields: [newEngineerId], references: [id], onDelete: Restrict)
+  createdAt        DateTime              @default(now())
+
+  @@index([serviceRequestId, createdAt]) // fast "this job's history, oldest first"
 }
