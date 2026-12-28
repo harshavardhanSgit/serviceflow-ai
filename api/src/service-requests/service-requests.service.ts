@@ -114,15 +114,25 @@ export class ServiceRequestsService {
     // 4. Work out the new status. Engineer given -> ASSIGNED. null (engineer removed) -> back to PENDING.
     const newStatus = dto.engineerId !== null ? 'ASSIGNED' : 'PENDING';
 
-    // 5. Both writes in ONE transaction: the job change and its history row happen together, or not at all.
-    const [updated] = await this.prisma.$transaction([
-      // Write 1: the job gets its new engineer and status.
-      this.prisma.serviceRequest.update({
-        where: { id },
+    // 5. Interactive transaction, same as updateStatus(): the job change and its history row
+    //    happen together or not at all, and a throw inside cancels everything.
+    return this.prisma.$transaction(async (tx) => {
+      // Write 1, guarded against the race: change the job ONLY if it is still exactly as we read it in 3a
+      // (same status, same engineer). If another dispatcher got there first, nothing matches: count = 0.
+      const { count } = await tx.serviceRequest.updateMany({
+        where: {
+          id,
+          status: serviceRequest.status,
+          assignedEngineerId: serviceRequest.assignedEngineerId,
+        },
         data: { status: newStatus, assignedEngineerId: dto.engineerId },
-      }),
+      });
+      if (count === 0) {
+        throw new ConflictException('This service request was just changed by someone else. Reload and try again.');
+      }
+
       // Write 2: one new history row. Old values come from the job we read in 3a.
-      this.prisma.serviceRequestHistory.create({
+      await tx.serviceRequestHistory.create({
         data: {
           organizationId: DEMO_ORG_ID,
           serviceRequestId: id,
@@ -131,11 +141,11 @@ export class ServiceRequestsService {
           oldEngineerId: serviceRequest.assignedEngineerId,
           newEngineerId: dto.engineerId,
         },
-      }),
-    ]);
+      });
 
-    // 6. Send back the updated job, so the screen can show the new engineer and status (200 by default).
-    return updated;
+      // 6. Read the updated job back and send it, so the screen shows the new engineer and status (200 by default).
+      return tx.serviceRequest.findUniqueOrThrow({ where: { id } });
+    });
   }
 
   async updateStatus(id: string, dto: UpdateStatusDto) {
@@ -154,15 +164,25 @@ export class ServiceRequestsService {
       throw new ConflictException(`Cannot move a service request from ${serviceRequest.status} to ${dto.status}`);
     }
 
-    // 5. Both writes in ONE transaction, same as assign().
-    const [updated] = await this.prisma.$transaction([
-      // Write 1: only the status changes. The engineer stays as it is.
-      this.prisma.serviceRequest.update({
-        where: { id },
+    // 5. Interactive transaction: we can run code BETWEEN the writes.
+    //    A throw anywhere inside cancels everything, like ROLLBACK in psql.
+    return this.prisma.$transaction(async (tx) => {
+      // Write 1, guarded against the race: change the job ONLY if it is still exactly as we read it above
+      // (same status, same engineer). If someone changed it in the meantime, nothing matches: count = 0.
+      const { count } = await tx.serviceRequest.updateMany({
+        where: {
+          id,
+          status: serviceRequest.status,
+          assignedEngineerId: serviceRequest.assignedEngineerId,
+        },
         data: { status: dto.status },
-      }),
+      });
+      if (count === 0) {
+        throw new ConflictException('This service request was just changed by someone else. Reload and try again.');
+      }
+
       // Write 2: one new history row. Engineer old = new, because it didn't change.
-      this.prisma.serviceRequestHistory.create({
+      await tx.serviceRequestHistory.create({
         data: {
           organizationId: DEMO_ORG_ID,
           serviceRequestId: id,
@@ -171,10 +191,10 @@ export class ServiceRequestsService {
           oldEngineerId: serviceRequest.assignedEngineerId,
           newEngineerId: serviceRequest.assignedEngineerId,
         },
-      }),
-    ]);
+      });
 
-    // 6. Send back the updated job (200 by default).
-    return updated;
+      // 6. updateMany only returns a count, not the job, so read the job back and send it (200 by default).
+      return tx.serviceRequest.findUniqueOrThrow({ where: { id } });
+    });
   }
 }
