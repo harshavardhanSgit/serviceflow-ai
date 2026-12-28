@@ -34,11 +34,22 @@ export class ServiceRequestsService {
     }
 
     // No status here: the database default makes every new job PENDING.
+    // Nested write: the job AND its creation history row in one call. Prisma creates the job first,
+    // fills in serviceRequestId on the history row by itself, and runs both in one transaction.
     return this.prisma.serviceRequest.create({
       data: {
         customerId: dto.customerId,
         description: dto.description,
         organizationId: DEMO_ORG_ID,
+        history: {
+          create: {
+            organizationId: DEMO_ORG_ID,
+            oldStatus: null, // nothing came before creation
+            newStatus: 'PENDING',
+            oldEngineerId: null,
+            newEngineerId: null, // a new job has no engineer yet
+          },
+        },
       },
     });
   }
