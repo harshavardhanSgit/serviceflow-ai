@@ -3,6 +3,7 @@ import { AssignEngineerDto } from './dto/assign-engineer.dto';
 import { CreateServiceRequestDto } from './dto/create-service-request.dto';
 import { ListServiceRequestsQueryDto } from './dto/list-service-requests.query.dto';
 import { ServiceRequestsService } from './service-requests.service';
+import { UpdateStatusDto } from './dto/update-status.dto';
 
 // Every route in this class starts with /service-requests.
 @Controller('service-requests')
@@ -27,5 +28,10 @@ export class ServiceRequestsController {
   @Patch(':id/assignment')
   assign(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AssignEngineerDto) {
     return this.serviceRequestsService.assign(id, dto);
+  }
+
+  @Patch(':id/status')
+  updateStatus(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateStatusDto) {
+    return this.serviceRequestsService.updateStatus(id, dto);
   }
 }

@@ -1,11 +1,23 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { DEMO_ORG_ID } from '../common/demo-org';
-import { Prisma } from '../generated/prisma/client';
+import { Prisma, ServiceRequestStatus } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateServiceRequestDto } from './dto/create-service-request.dto';
 import { ListServiceRequestsQueryDto } from './dto/list-service-requests.query.dto';
 import { AssignEngineerDto } from './dto/assign-engineer.dto';
 import { UpdateStatusDto } from './dto/update-status.dto';
+
+// The transitions table for PATCH /service-requests/:id/status: from each status, where it may go.
+// PENDING and ASSIGNED never appear on the right: only /assignment sets those.
+// Record<ServiceRequestStatus, ...> makes TypeScript insist every status has a row, so a new status can't be forgotten.
+const ALLOWED_STATUS_MOVES: Record<ServiceRequestStatus, ServiceRequestStatus[]> = {
+  PENDING: ['CANCELLED'],
+  ASSIGNED: ['IN_PROGRESS', 'CANCELLED'],
+  IN_PROGRESS: ['ON_HOLD', 'COMPLETED', 'CANCELLED'],
+  ON_HOLD: ['IN_PROGRESS', 'CANCELLED'],
+  COMPLETED: [], // final
+  CANCELLED: [], // final
+};
 
 @Injectable()
 export class ServiceRequestsService {
@@ -115,4 +127,43 @@ export class ServiceRequestsService {
     return updated;
   }
 
+  async updateStatus(id: string, dto: UpdateStatusDto) {
+    // 3. Job checks. Same as assign(): must exist AND be ours, else the same 404.
+    const serviceRequest = await this.prisma.serviceRequest.findFirst({
+      where: { id, organizationId: DEMO_ORG_ID },
+    });
+    if (!serviceRequest) {
+      throw new NotFoundException('service request not found');
+    }
+
+    // The move must be in the transitions table: take the row for the CURRENT status,
+    // then check the new status is in that row's list.
+    const allowedMoves = ALLOWED_STATUS_MOVES[serviceRequest.status];
+    if (!allowedMoves.includes(dto.status)) {
+      throw new ConflictException(`Cannot move a service request from ${serviceRequest.status} to ${dto.status}`);
+    }
+
+    // 5. Both writes in ONE transaction, same as assign().
+    const [updated] = await this.prisma.$transaction([
+      // Write 1: only the status changes. The engineer stays as it is.
+      this.prisma.serviceRequest.update({
+        where: { id },
+        data: { status: dto.status },
+      }),
+      // Write 2: one new history row. Engineer old = new, because it didn't change.
+      this.prisma.serviceRequestHistory.create({
+        data: {
+          organizationId: DEMO_ORG_ID,
+          serviceRequestId: id,
+          oldStatus: serviceRequest.status,
+          newStatus: dto.status,
+          oldEngineerId: serviceRequest.assignedEngineerId,
+          newEngineerId: serviceRequest.assignedEngineerId,
+        },
+      }),
+    ]);
+
+    // 6. Send back the updated job (200 by default).
+    return updated;
+  }
 }
