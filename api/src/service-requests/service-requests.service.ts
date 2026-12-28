@@ -96,6 +96,11 @@ export class ServiceRequestsService {
     if (serviceRequest.status === 'COMPLETED' || serviceRequest.status === 'CANCELLED') {
       throw new ConflictException('This service request is closed, so its engineer cannot be changed');
     }
+    // Same engineer as now (or null on a job that already has none): nothing would change.
+    // Return the job as it is: no write, no history row. Idempotent: sending it twice = sending it once.
+    if (dto.engineerId === serviceRequest.assignedEngineerId) {
+      return serviceRequest;
+    }
 
     // 3b. Engineer checks, ONLY when assigning. null means "remove the engineer": nobody to check.
     if (dto.engineerId !== null) {
