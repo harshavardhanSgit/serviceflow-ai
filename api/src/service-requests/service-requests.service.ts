@@ -1,9 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { DEMO_ORG_ID } from '../common/demo-org';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateServiceRequestDto } from './dto/create-service-request.dto';
 import { ListServiceRequestsQueryDto } from './dto/list-service-requests.query.dto';
+import { AssignEngineerDto } from './dto/assign-engineer.dto';
+import { UpdateStatusDto } from './dto/update-status.dto';
 
 @Injectable()
 export class ServiceRequestsService {
@@ -57,4 +59,60 @@ export class ServiceRequestsService {
     // 3. The page of jobs, plus what the screen needs to draw "page 2 of 5".
     return { data, page, limit, total };
   }
+
+  async assign(id: string, dto: AssignEngineerDto) {
+    // 3a. Job checks. The job must exist AND belong to our organization.
+    // Same 404 for "doesn't exist" and "belongs to another company", so we reveal nothing.
+    const serviceRequest = await this.prisma.serviceRequest.findFirst({
+      where: { id, organizationId: DEMO_ORG_ID },
+    });
+    if (!serviceRequest) {
+      throw new NotFoundException('service request not found');
+    }
+    // A COMPLETED or CANCELLED job is closed: too late to change its engineer.
+    if (serviceRequest.status === 'COMPLETED' || serviceRequest.status === 'CANCELLED') {
+      throw new ConflictException('This service request is closed, so its engineer cannot be changed');
+    }
+
+    // 3b. Engineer checks, ONLY when assigning. null means "remove the engineer": nobody to check.
+    if (dto.engineerId !== null) {
+      const engineer = await this.prisma.engineer.findFirst({
+        where: { id: dto.engineerId, organizationId: DEMO_ORG_ID },
+      });
+      if (!engineer) {
+        throw new NotFoundException('Engineer not found');
+      }
+      // Found, but has left the company: exists, but their state says no.
+      if (!engineer.isActive) {
+        throw new ConflictException('This engineer is inactive and cannot be assigned');
+      }
+    }
+
+    // 4. Work out the new status. Engineer given -> ASSIGNED. null (engineer removed) -> back to PENDING.
+    const newStatus = dto.engineerId !== null ? 'ASSIGNED' : 'PENDING';
+
+    // 5. Both writes in ONE transaction: the job change and its history row happen together, or not at all.
+    const [updated] = await this.prisma.$transaction([
+      // Write 1: the job gets its new engineer and status.
+      this.prisma.serviceRequest.update({
+        where: { id },
+        data: { status: newStatus, assignedEngineerId: dto.engineerId },
+      }),
+      // Write 2: one new history row. Old values come from the job we read in 3a.
+      this.prisma.serviceRequestHistory.create({
+        data: {
+          organizationId: DEMO_ORG_ID,
+          serviceRequestId: id,
+          oldStatus: serviceRequest.status,
+          newStatus,
+          oldEngineerId: serviceRequest.assignedEngineerId,
+          newEngineerId: dto.engineerId,
+        },
+      }),
+    ]);
+
+    // 6. Send back the updated job, so the screen can show the new engineer and status (200 by default).
+    return updated;
+  }
+
 }
