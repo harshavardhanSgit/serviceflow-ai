@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { AssignEngineerDto } from './dto/assign-engineer.dto';
 import { CreateServiceRequestDto } from './dto/create-service-request.dto';
 import { ListServiceRequestsQueryDto } from './dto/list-service-requests.query.dto';
@@ -26,12 +35,18 @@ export class ServiceRequestsController {
   // PATCH /service-requests/:id/assignment   body: { "engineerId": "<uuid>" } or { "engineerId": null }
   // ParseUUIDPipe: if :id isn't a real UUID, answer 400 before the service runs.
   @Patch(':id/assignment')
-  assign(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AssignEngineerDto) {
+  assign(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AssignEngineerDto,
+  ) {
     return this.serviceRequestsService.assign(id, dto);
   }
 
   @Patch(':id/status')
-  updateStatus(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateStatusDto) {
+  updateStatus(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateStatusDto,
+  ) {
     return this.serviceRequestsService.updateStatus(id, dto);
   }
 }

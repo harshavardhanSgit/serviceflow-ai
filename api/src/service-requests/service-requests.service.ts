@@ -1,4 +1,8 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { DEMO_ORG_ID } from '../common/demo-org';
 import { Prisma, ServiceRequestStatus } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -10,7 +14,10 @@ import { UpdateStatusDto } from './dto/update-status.dto';
 // The transitions table for PATCH /service-requests/:id/status: from each status, where it may go.
 // PENDING and ASSIGNED never appear on the right: only /assignment sets those.
 // Record<ServiceRequestStatus, ...> makes TypeScript insist every status has a row, so a new status can't be forgotten.
-const ALLOWED_STATUS_MOVES: Record<ServiceRequestStatus, ServiceRequestStatus[]> = {
+const ALLOWED_STATUS_MOVES: Record<
+  ServiceRequestStatus,
+  ServiceRequestStatus[]
+> = {
   PENDING: ['CANCELLED'],
   ASSIGNED: ['IN_PROGRESS', 'CANCELLED'],
   IN_PROGRESS: ['ON_HOLD', 'COMPLETED', 'CANCELLED'],
@@ -93,8 +100,13 @@ export class ServiceRequestsService {
       throw new NotFoundException('service request not found');
     }
     // A COMPLETED or CANCELLED job is closed: too late to change its engineer.
-    if (serviceRequest.status === 'COMPLETED' || serviceRequest.status === 'CANCELLED') {
-      throw new ConflictException('This service request is closed, so its engineer cannot be changed');
+    if (
+      serviceRequest.status === 'COMPLETED' ||
+      serviceRequest.status === 'CANCELLED'
+    ) {
+      throw new ConflictException(
+        'This service request is closed, so its engineer cannot be changed',
+      );
     }
     // Same engineer as now (or null on a job that already has none): nothing would change.
     // Return the job as it is: no write, no history row. Idempotent: sending it twice = sending it once.
@@ -112,7 +124,9 @@ export class ServiceRequestsService {
       }
       // Found, but has left the company: exists, but their state says no.
       if (!engineer.isActive) {
-        throw new ConflictException('This engineer is inactive and cannot be assigned');
+        throw new ConflictException(
+          'This engineer is inactive and cannot be assigned',
+        );
       }
     }
 
@@ -133,7 +147,9 @@ export class ServiceRequestsService {
         data: { status: newStatus, assignedEngineerId: dto.engineerId },
       });
       if (count === 0) {
-        throw new ConflictException('This service request was just changed by someone else. Reload and try again.');
+        throw new ConflictException(
+          'This service request was just changed by someone else. Reload and try again.',
+        );
       }
 
       // Write 2: one new history row. Old values come from the job we read in 3a.
@@ -166,7 +182,9 @@ export class ServiceRequestsService {
     // then check the new status is in that row's list.
     const allowedMoves = ALLOWED_STATUS_MOVES[serviceRequest.status];
     if (!allowedMoves.includes(dto.status)) {
-      throw new ConflictException(`Cannot move a service request from ${serviceRequest.status} to ${dto.status}`);
+      throw new ConflictException(
+        `Cannot move a service request from ${serviceRequest.status} to ${dto.status}`,
+      );
     }
 
     // 5. Interactive transaction: we can run code BETWEEN the writes.
@@ -183,7 +201,9 @@ export class ServiceRequestsService {
         data: { status: dto.status },
       });
       if (count === 0) {
-        throw new ConflictException('This service request was just changed by someone else. Reload and try again.');
+        throw new ConflictException(
+          'This service request was just changed by someone else. Reload and try again.',
+        );
       }
 
       // Write 2: one new history row. Engineer old = new, because it didn't change.
