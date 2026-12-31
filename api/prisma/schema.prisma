@@ -74,6 +74,33 @@ enum ServiceRequestStatus {
   CANCELLED
 }
 
+// AI triage. A fixed list plus OTHER: easy to filter, and the database refuses anything else.
+// Adding a value = edit here + run a migration.
+// What kind of engineer the job needs.
+enum ServiceCategory {
+  PLUMBING
+  ELECTRICAL
+  AC
+  APPLIANCE
+  CARPENTRY
+  OTHER
+}
+
+// How soon the job needs doing (demo org: HIGH within 1 hour, MEDIUM 6 hours, LOW 12 hours).
+enum ServicePriority {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+// Where the AI suggestion is. SKIPPED = created before AI triage existed, never sent to the AI.
+enum TriageStatus {
+  AWAITING
+  ANSWERED
+  FAILED
+  SKIPPED
+}
+
 model ServiceRequest {
   id                 String                  @id @default(uuid()) @db.Uuid
   organizationId     String                  @db.Uuid
@@ -87,6 +114,13 @@ model ServiceRequest {
   // PENDING = no engineer; ASSIGNED/IN_PROGRESS/ON_HOLD/COMPLETED = must have one; CANCELLED = either.
   assignedEngineerId String?                 @db.Uuid
   assignedEngineer   Engineer?               @relation(fields: [assignedEngineerId], references: [id], onDelete: Restrict)
+  // AI triage: the AI suggests, the dispatcher decides. Two pairs so we can measure how often the AI was wrong.
+  aiCategory         ServiceCategory? // AI's suggestion, never changed
+  aiPriority         ServicePriority?
+  category           ServiceCategory? // dispatcher's confirmed answer, empty until set
+  priority           ServicePriority?
+  triageStatus       TriageStatus            @default(AWAITING) // old rows set to SKIPPED in the migration
+  triageAttempts     Int                     @default(0)
   createdAt          DateTime                @default(now())
   updatedAt          DateTime                @updatedAt
   history            ServiceRequestHistory[] // every change to this job, oldest first when sorted by createdAt
