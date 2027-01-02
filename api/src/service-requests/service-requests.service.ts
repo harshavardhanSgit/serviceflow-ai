@@ -10,6 +10,7 @@ import { CreateServiceRequestDto } from './dto/create-service-request.dto';
 import { ListServiceRequestsQueryDto } from './dto/list-service-requests.query.dto';
 import { AssignEngineerDto } from './dto/assign-engineer.dto';
 import { UpdateStatusDto } from './dto/update-status.dto';
+import { SetTriageDto } from './dto/set-triage.dto';
 
 // The transitions table for PATCH /service-requests/:id/status: from each status, where it may go.
 // PENDING and ASSIGNED never appear on the right: only /assignment sets those.
@@ -220,6 +221,34 @@ export class ServiceRequestsService {
 
       // 6. updateMany only returns a count, not the job, so read the job back and send it (200 by default).
       return tx.serviceRequest.findUniqueOrThrow({ where: { id } });
+    });
+  }
+
+  async setTriage(id: string, dto: SetTriageDto) {
+    // 1. Job checks. Same as assign(): must exist AND be ours, else the same 404.
+    const serviceRequest = await this.prisma.serviceRequest.findFirst({
+      where: { id, organizationId: DEMO_ORG_ID },
+    });
+    if (!serviceRequest) {
+      throw new NotFoundException('service request not found');
+    }
+    // A closed job's triage is locked, so nobody can rewrite it later
+    // (e.g. HIGH -> LOW after the job missed its 1-hour deadline).
+    if (
+      serviceRequest.status === 'COMPLETED' ||
+      serviceRequest.status === 'CANCELLED'
+    ) {
+      throw new ConflictException(
+        'This service request is closed, so its triage cannot be changed',
+      );
+    }
+    // No check on triageStatus: the dispatcher never waits for the AI.
+
+    // 2. Only the dispatcher's final answer changes. aiCategory/aiPriority stay as the AI left them.
+    //    One UPDATE on one table, so no transaction needed. Returns the updated job (200 by default).
+    return this.prisma.serviceRequest.update({
+      where: { id },
+      data: { category: dto.category, priority: dto.priority },
     });
   }
 }

@@ -13,6 +13,7 @@ import { CreateServiceRequestDto } from './dto/create-service-request.dto';
 import { ListServiceRequestsQueryDto } from './dto/list-service-requests.query.dto';
 import { ServiceRequestsService } from './service-requests.service';
 import { UpdateStatusDto } from './dto/update-status.dto';
+import { SetTriageDto } from './dto/set-triage.dto';
 
 // Every route in this class starts with /service-requests.
 @Controller('service-requests')
@@ -48,5 +49,15 @@ export class ServiceRequestsController {
     @Body() dto: UpdateStatusDto,
   ) {
     return this.serviceRequestsService.updateStatus(id, dto);
+  }
+
+  // PATCH /service-requests/:id/triage   body: { "category": "PLUMBING", "priority": "HIGH" }
+  // The dispatcher's final answer. The AI's suggestion (aiCategory/aiPriority) is never changed here.
+  @Patch(':id/triage')
+  setTriage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SetTriageDto,
+  ) {
+    return this.serviceRequestsService.setTriage(id, dto);
   }
 }
