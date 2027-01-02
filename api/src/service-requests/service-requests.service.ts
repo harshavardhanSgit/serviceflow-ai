@@ -245,10 +245,21 @@ export class ServiceRequestsService {
     // No check on triageStatus: the dispatcher never waits for the AI.
 
     // 2. Only the dispatcher's final answer changes. aiCategory/aiPriority stay as the AI left them.
-    //    One UPDATE on one table, so no transaction needed. Returns the updated job (200 by default).
-    return this.prisma.serviceRequest.update({
-      where: { id },
+    //    Guarded against the race: write ONLY if the job is still not closed at the moment of writing.
+    //    If someone closed it after our check above, nothing matches: count = 0 -> 409.
+    //    notIn (not "same status as we read"): an IN_PROGRESS -> ON_HOLD move in between is harmless for triage.
+    //    One UPDATE on one table, so no transaction needed.
+    const { count } = await this.prisma.serviceRequest.updateMany({
+      where: { id, status: { notIn: ['COMPLETED', 'CANCELLED'] } },
       data: { category: dto.category, priority: dto.priority },
     });
+    if (count === 0) {
+      throw new ConflictException(
+        'This service request was just closed by someone else, so its triage cannot be changed',
+      );
+    }
+
+    // 3. updateMany only returns a count, so read the job back and send it (200 by default).
+    return this.prisma.serviceRequest.findUniqueOrThrow({ where: { id } });
   }
 }
